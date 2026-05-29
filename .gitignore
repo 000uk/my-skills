@@ -4,6 +4,7 @@ node_modules/
 
 # Temporary files
 *.html
+!kd-strategy-explainer.html
 extract-markdown.js
 fetch-dynamic-content.js
 flutter-animation-guide.md

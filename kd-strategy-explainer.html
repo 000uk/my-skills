@@ -1,0 +1,1201 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>LLM 경량화 전략 — KD로 추천 시스템 비용 23배 절감</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  :root {
+    --bg: #07080f;
+    --bg2: #0d0f1a;
+    --card: #111422;
+    --border: #1e2235;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --accent1: #6366f1;
+    --accent2: #22d3ee;
+    --accent3: #a78bfa;
+    --green: #10b981;
+    --yellow: #f59e0b;
+    --red: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body { background: var(--bg); color: var(--text); font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif; scroll-behavior: smooth; }
+  .glass { background: rgba(17,20,34,0.85); backdrop-filter: blur(12px); border: 1px solid var(--border); }
+  .gradient-text { background: linear-gradient(135deg, #6366f1, #22d3ee); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  .gradient-text-warm { background: linear-gradient(135deg, #f59e0b, #ef4444); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  .gradient-text-green { background: linear-gradient(135deg, #10b981, #22d3ee); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; }
+  .glow-border { box-shadow: 0 0 0 1px var(--accent1), 0 0 20px rgba(99,102,241,0.15); }
+  .step-pill { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px; border-radius: 999px; font-size: 12px; font-weight: 600; letter-spacing: 0.05em; }
+  .arrow-right { width: 24px; height: 24px; fill: none; stroke: var(--muted); stroke-width: 2; }
+  .tag { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+  .section-number { font-size: 11px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--accent1); }
+  code { background: rgba(99,102,241,0.1); padding: 2px 6px; border-radius: 4px; font-family: 'JetBrains Mono', 'Consolas', monospace; font-size: 0.85em; color: #a5b4fc; }
+  .paper-card { border-left: 3px solid var(--accent1); }
+  .paper-card.green { border-left-color: var(--green); }
+  .paper-card.yellow { border-left-color: var(--yellow); }
+  .paper-card.red { border-left-color: var(--red); }
+  .analogy-box { background: rgba(99,102,241,0.06); border: 1px solid rgba(99,102,241,0.2); border-radius: 10px; }
+  details summary { cursor: pointer; list-style: none; }
+  details summary::-webkit-details-marker { display: none; }
+  details[open] summary .chevron { transform: rotate(180deg); }
+  .chevron { transition: transform 0.2s; display: inline-block; }
+  nav a { transition: color 0.15s; }
+  nav a:hover { color: var(--accent2); }
+  .bar-fill { transition: width 1.2s cubic-bezier(.22,1,.36,1); }
+  @keyframes float { 0%,100%{transform:translateY(0)} 50%{transform:translateY(-6px)} }
+  .float { animation: float 3s ease-in-out infinite; }
+  @keyframes pulse-ring { 0%{opacity:0.6;transform:scale(1)} 100%{opacity:0;transform:scale(1.5)} }
+  .pulse-ring { animation: pulse-ring 2s ease-out infinite; }
+  @media(max-width:768px){.hide-mobile{display:none!important}}
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav class="glass sticky top-0 z-50 px-6 py-3 flex items-center justify-between">
+  <span class="font-bold text-sm gradient-text">LLM 경량화 전략</span>
+  <div class="flex gap-5 text-xs text-slate-400 hide-mobile">
+    <a href="#overview">개요</a>
+    <a href="#step1">Step 1</a>
+    <a href="#step2">Step 2</a>
+    <a href="#step3">Step 3</a>
+    <a href="#step4">Step 4</a>
+    <a href="#industry">산업 사례</a>
+    <a href="#final">최종 구조</a>
+    <a href="#refs">논문</a>
+  </div>
+</nav>
+
+<!-- HERO -->
+<section class="relative px-6 py-24 text-center overflow-hidden">
+  <div class="absolute inset-0 pointer-events-none" style="background:radial-gradient(ellipse 60% 40% at 50% 0%, rgba(99,102,241,0.12) 0%, transparent 70%)"></div>
+  <div class="relative max-w-4xl mx-auto">
+    <div class="inline-flex items-center gap-2 glass px-4 py-2 rounded-full text-xs text-slate-400 mb-6">
+      <span class="w-2 h-2 rounded-full bg-green-400 pulse-ring inline-block"></span>
+      Knowledge Distillation · LLM 추천 시스템 경량화
+    </div>
+    <h1 class="text-4xl md:text-6xl font-black mb-6 leading-tight">
+      AI 비용을 <span class="gradient-text">23배</span> 줄이면서<br>
+      품질은 그대로 유지하는 방법
+    </h1>
+    <p class="text-lg text-slate-400 max-w-2xl mx-auto mb-10">
+      대형 언어 모델(LLM)의 지식을 소형 모델에 이식하는 Knowledge Distillation 전략으로,
+      사용자 취향 분석 파이프라인을 실시간 서비스에 맞게 최적화합니다.
+    </p>
+
+    <!-- 핵심 지표 카드 -->
+    <div class="grid grid-cols-2 md:grid-cols-4 gap-4 max-w-3xl mx-auto">
+      <div class="card p-4 text-center">
+        <div class="text-3xl font-black gradient-text mb-1">235B</div>
+        <div class="text-xs text-slate-500">현재 모델 크기</div>
+        <div class="text-xs text-red-400 mt-1">↑ 비용 높음</div>
+      </div>
+      <div class="card p-4 text-center">
+        <div class="text-3xl font-black gradient-text-green mb-1">10B</div>
+        <div class="text-xs text-slate-500">목표 모델 크기</div>
+        <div class="text-xs text-green-400 mt-1">↓ 23배 절감</div>
+      </div>
+      <div class="card p-4 text-center">
+        <div class="text-3xl font-black gradient-text-warm mb-1">4→2</div>
+        <div class="text-xs text-slate-500">LLM 호출 횟수</div>
+        <div class="text-xs text-green-400 mt-1">↓ 50% 감소</div>
+      </div>
+      <div class="card p-4 text-center">
+        <div class="text-3xl font-black" style="color:#a78bfa">~90%</div>
+        <div class="text-xs text-slate-500">품질 유지율</div>
+        <div class="text-xs text-slate-400 mt-1">fallback으로 보완</div>
+      </div>
+    </div>
+
+    <!-- 비유 -->
+    <div class="analogy-box mt-10 p-6 max-w-2xl mx-auto text-left">
+      <div class="text-xs font-bold text-indigo-400 mb-2">💡 경영자를 위한 비유</div>
+      <p class="text-sm text-slate-300">
+        현재 구조는 <strong class="text-white">전문 변호사(235B)</strong>가 고객 전화를 모두 직접 받는 것과 같습니다.
+        Knowledge Distillation은 그 변호사의 <strong class="text-white">노하우와 판단 기준을 훈련된 보조 직원(10B)</strong>에게 전수하는 것입니다.
+        간단한 사안은 보조 직원이 처리하고, 복잡한 케이스만 변호사에게 에스컬레이션합니다.
+      </p>
+    </div>
+  </div>
+</section>
+
+<!-- OVERVIEW -->
+<section id="overview" class="px-6 py-16 max-w-6xl mx-auto">
+  <div class="section-number mb-2">전체 파이프라인</div>
+  <h2 class="text-3xl font-bold mb-4">사용자 취향 분석 4단계</h2>
+  <p class="text-slate-400 mb-10 max-w-2xl">클릭, 저장, 리뷰 등 사용자 행동 데이터로부터 개인화된 프로필을 구축하는 파이프라인입니다. 각 단계마다 LLM이 호출됩니다.</p>
+
+  <!-- Pipeline SVG -->
+  <div class="card p-6 mb-10 overflow-x-auto">
+    <svg viewBox="0 0 900 160" class="w-full" style="min-width:600px">
+      <!-- Background nodes -->
+      <defs>
+        <linearGradient id="g1" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" style="stop-color:#6366f1;stop-opacity:1"/>
+          <stop offset="100%" style="stop-color:#8b5cf6;stop-opacity:1"/>
+        </linearGradient>
+        <linearGradient id="g2" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" style="stop-color:#0891b2;stop-opacity:1"/>
+          <stop offset="100%" style="stop-color:#22d3ee;stop-opacity:1"/>
+        </linearGradient>
+        <linearGradient id="g3" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" style="stop-color:#059669;stop-opacity:1"/>
+          <stop offset="100%" style="stop-color:#10b981;stop-opacity:1"/>
+        </linearGradient>
+        <linearGradient id="g4" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" style="stop-color:#d97706;stop-opacity:1"/>
+          <stop offset="100%" style="stop-color:#f59e0b;stop-opacity:1"/>
+        </linearGradient>
+        <marker id="arr" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L8,3 z" fill="#334155"/>
+        </marker>
+      </defs>
+
+      <!-- Raw signals box -->
+      <rect x="10" y="55" width="100" height="50" rx="8" fill="#1e2235" stroke="#334155" stroke-width="1"/>
+      <text x="60" y="74" text-anchor="middle" fill="#94a3b8" font-size="9" font-weight="600">원시 신호</text>
+      <text x="60" y="88" text-anchor="middle" fill="#64748b" font-size="8">클릭·저장·체류</text>
+      <text x="60" y="100" text-anchor="middle" fill="#64748b" font-size="8">리뷰·검색</text>
+
+      <!-- Arrow 1 -->
+      <line x1="110" y1="80" x2="148" y2="80" stroke="#334155" stroke-width="1.5" marker-end="url(#arr)"/>
+
+      <!-- Step 1 -->
+      <rect x="150" y="45" width="120" height="70" rx="10" fill="url(#g1)" opacity="0.9"/>
+      <text x="210" y="68" text-anchor="middle" fill="white" font-size="10" font-weight="700">Step 1</text>
+      <text x="210" y="84" text-anchor="middle" fill="rgba(255,255,255,0.85)" font-size="9">신호 압축</text>
+      <text x="210" y="98" text-anchor="middle" fill="rgba(255,255,255,0.7)" font-size="8">Response KD</text>
+      <text x="210" y="109" text-anchor="middle" fill="rgba(255,255,255,0.6)" font-size="7">SFT</text>
+
+      <!-- Arrow 2 -->
+      <line x1="270" y1="80" x2="308" y2="80" stroke="#334155" stroke-width="1.5" marker-end="url(#arr)"/>
+
+      <!-- Step 2 -->
+      <rect x="310" y="45" width="120" height="70" rx="10" fill="url(#g2)" opacity="0.9"/>
+      <text x="370" y="68" text-anchor="middle" fill="white" font-size="10" font-weight="700">Step 2</text>
+      <text x="370" y="84" text-anchor="middle" fill="rgba(255,255,255,0.85)" font-size="9">신호 병합</text>
+      <text x="370" y="98" text-anchor="middle" fill="rgba(255,255,255,0.7)" font-size="8">Preference KD</text>
+      <text x="370" y="109" text-anchor="middle" fill="rgba(255,255,255,0.6)" font-size="7">DPO · PLaD</text>
+
+      <!-- Arrow 3 -->
+      <line x1="430" y1="80" x2="468" y2="80" stroke="#334155" stroke-width="1.5" marker-end="url(#arr)"/>
+
+      <!-- Step 3 -->
+      <rect x="470" y="45" width="120" height="70" rx="10" fill="url(#g3)" opacity="0.9"/>
+      <text x="530" y="68" text-anchor="middle" fill="white" font-size="10" font-weight="700">Step 3</text>
+      <text x="530" y="84" text-anchor="middle" fill="rgba(255,255,255,0.85)" font-size="9">노트 생성</text>
+      <text x="530" y="98" text-anchor="middle" fill="rgba(255,255,255,0.7)" font-size="8">Schema KD</text>
+      <text x="530" y="109" text-anchor="middle" fill="rgba(255,255,255,0.6)" font-size="7">구조화 출력</text>
+
+      <!-- Arrow 4 -->
+      <line x1="590" y1="80" x2="628" y2="80" stroke="#334155" stroke-width="1.5" marker-end="url(#arr)"/>
+
+      <!-- Step 4 -->
+      <rect x="630" y="45" width="120" height="70" rx="10" fill="url(#g4)" opacity="0.9"/>
+      <text x="690" y="68" text-anchor="middle" fill="white" font-size="10" font-weight="700">Step 4</text>
+      <text x="690" y="84" text-anchor="middle" fill="rgba(255,255,255,0.85)" font-size="9">프로필 업데이트</text>
+      <text x="690" y="98" text-anchor="middle" fill="rgba(255,255,255,0.7)" font-size="8">Agent KD</text>
+      <text x="690" y="109" text-anchor="middle" fill="rgba(255,255,255,0.6)" font-size="7">Preference KD</text>
+
+      <!-- Arrow 5 -->
+      <line x1="750" y1="80" x2="788" y2="80" stroke="#334155" stroke-width="1.5" marker-end="url(#arr)"/>
+
+      <!-- Profile box -->
+      <rect x="790" y="55" width="100" height="50" rx="8" fill="#1e2235" stroke="#10b981" stroke-width="1.5"/>
+      <text x="840" y="74" text-anchor="middle" fill="#10b981" font-size="9" font-weight="600">사용자</text>
+      <text x="840" y="88" text-anchor="middle" fill="#10b981" font-size="9" font-weight="600">프로필</text>
+      <text x="840" y="100" text-anchor="middle" fill="#64748b" font-size="7">지속 업데이트</text>
+    </svg>
+  </div>
+
+  <!-- Before/After comparison -->
+  <h3 class="text-xl font-bold mb-6">현재 구조 vs 권장 구조</h3>
+  <div class="grid md:grid-cols-2 gap-6">
+    <!-- Before -->
+    <div class="card p-6" style="border-color:#ef4444;box-shadow:0 0 20px rgba(239,68,68,0.08)">
+      <div class="flex items-center gap-2 mb-4">
+        <span class="tag" style="background:rgba(239,68,68,0.15);color:#f87171">현재 (비용 높음)</span>
+      </div>
+      <div class="space-y-2 mb-4">
+        <div class="flex items-center gap-3 p-3 rounded-lg" style="background:#1a0a0a">
+          <div class="w-3 h-3 rounded-full bg-red-500 flex-shrink-0"></div>
+          <div class="text-sm"><span class="text-red-400 font-bold">235B 모델</span> × Step 1 호출</div>
+        </div>
+        <div class="flex items-center gap-3 p-3 rounded-lg" style="background:#1a0a0a">
+          <div class="w-3 h-3 rounded-full bg-red-500 flex-shrink-0"></div>
+          <div class="text-sm"><span class="text-red-400 font-bold">235B 모델</span> × Step 2 호출</div>
+        </div>
+        <div class="flex items-center gap-3 p-3 rounded-lg" style="background:#1a0a0a">
+          <div class="w-3 h-3 rounded-full bg-red-500 flex-shrink-0"></div>
+          <div class="text-sm"><span class="text-red-400 font-bold">235B 모델</span> × Step 3 호출</div>
+        </div>
+        <div class="flex items-center gap-3 p-3 rounded-lg" style="background:#1a0a0a">
+          <div class="w-3 h-3 rounded-full bg-red-500 flex-shrink-0"></div>
+          <div class="text-sm"><span class="text-red-400 font-bold">235B 모델</span> × Step 4 × N번</div>
+        </div>
+      </div>
+      <div class="text-xs text-slate-500 mt-2">총 비용: 매우 높음 · 응답 지연 큼 · 실시간 서비스 불가</div>
+    </div>
+
+    <!-- After -->
+    <div class="card p-6" style="border-color:#10b981;box-shadow:0 0 20px rgba(16,185,129,0.08)">
+      <div class="flex items-center gap-2 mb-4">
+        <span class="tag" style="background:rgba(16,185,129,0.15);color:#34d399">권장 (최적화)</span>
+      </div>
+      <div class="space-y-2 mb-4">
+        <div class="p-3 rounded-lg" style="background:#0a1a14">
+          <div class="flex items-center gap-3 mb-1">
+            <div class="w-3 h-3 rounded-full bg-green-500 flex-shrink-0"></div>
+            <div class="text-sm"><span class="text-green-400 font-bold">10B Student A</span> — Step 1+2+3 통합</div>
+          </div>
+          <div class="text-xs text-slate-500 ml-6">신호 압축 · 병합 · 노트 생성을 1회 호출로</div>
+        </div>
+        <div class="p-3 rounded-lg" style="background:#0a1a14">
+          <div class="flex items-center gap-3 mb-1">
+            <div class="w-3 h-3 rounded-full bg-green-500 flex-shrink-0"></div>
+            <div class="text-sm"><span class="text-green-400 font-bold">10B Student B</span> — Step 4 배치 처리</div>
+          </div>
+          <div class="text-xs text-slate-500 ml-6">embedding 검색 후 top-k만 1회 배치 호출</div>
+        </div>
+        <div class="p-3 rounded-lg" style="background:#0a1a14">
+          <div class="flex items-center gap-3 mb-1">
+            <div class="w-3 h-3 rounded-full bg-yellow-500 flex-shrink-0"></div>
+            <div class="text-sm"><span class="text-yellow-400 font-bold">235B Fallback</span> — 예외 케이스만</div>
+          </div>
+          <div class="text-xs text-slate-500 ml-6">낮은 신뢰도 · 스키마 오류 · 심각한 충돌</div>
+        </div>
+      </div>
+      <div class="text-xs text-slate-500 mt-2">비용: ~95% 절감 · 응답 지연 대폭 감소 · 실시간 서비스 가능</div>
+    </div>
+  </div>
+
+  <!-- Cost bar chart -->
+  <div class="card p-6 mt-6">
+    <h4 class="text-sm font-bold text-slate-300 mb-4">상대적 비용 비교 (현재 = 100%)</h4>
+    <div class="space-y-3">
+      <div>
+        <div class="flex justify-between text-xs text-slate-400 mb-1"><span>현재 구조 (235B × 4회)</span><span>100%</span></div>
+        <div class="h-6 rounded-full overflow-hidden" style="background:#1e2235">
+          <div class="h-full rounded-full bar-fill" style="width:100%;background:linear-gradient(90deg,#ef4444,#f97316)"></div>
+        </div>
+      </div>
+      <div>
+        <div class="flex justify-between text-xs text-slate-400 mb-1"><span>권장 구조 (10B × 2회 + fallback 5%)</span><span>~8%</span></div>
+        <div class="h-6 rounded-full overflow-hidden" style="background:#1e2235">
+          <div class="h-full rounded-full bar-fill" style="width:8%;background:linear-gradient(90deg,#10b981,#22d3ee)"></div>
+        </div>
+      </div>
+      <div>
+        <div class="flex justify-between text-xs text-slate-400 mb-1"><span>지연 시간 (현재 대비)</span><span>~15%</span></div>
+        <div class="h-6 rounded-full overflow-hidden" style="background:#1e2235">
+          <div class="h-full rounded-full bar-fill" style="width:15%;background:linear-gradient(90deg,#6366f1,#a78bfa)"></div>
+        </div>
+      </div>
+    </div>
+    <p class="text-xs text-slate-600 mt-3">* Pinterest 실제 KD 배포 기준으로 추정한 수치 (CIKM '24)</p>
+  </div>
+</section>
+
+<!-- STEP 1 -->
+<section id="step1" class="px-6 py-16 max-w-6xl mx-auto">
+  <div class="section-number mb-2">Step 1</div>
+  <h2 class="text-3xl font-bold mb-2">사용자 신호 압축</h2>
+  <p class="text-slate-400 mb-8 max-w-2xl">수천 개의 원시 행동 데이터를 LLM이 처리할 수 있는 구조화된 요약으로 변환합니다.</p>
+
+  <!-- Analogy -->
+  <div class="analogy-box p-5 mb-8">
+    <div class="text-xs font-bold text-indigo-400 mb-2">💡 비유: CCTV 영상 vs 경비일지</div>
+    <p class="text-sm text-slate-300">
+      CCTV 1000시간 분량의 원본을 AI에게 보여주는 대신, 중요한 사건만 요약한 <strong class="text-white">경비일지</strong>를 만들어 전달합니다.
+      LLM에게 원시 클릭 로그 1000개를 주는 것이 아니라, 카테고리별 집계와 주요 행동 패턴을 미리 정리합니다.
+    </p>
+  </div>
+
+  <div class="grid md:grid-cols-2 gap-8 mb-8">
+    <!-- Flow diagram -->
+    <div class="card p-5">
+      <h4 class="text-sm font-bold text-slate-300 mb-4">처리 흐름</h4>
+      <svg viewBox="0 0 300 280" class="w-full">
+        <defs>
+          <marker id="arr2" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+            <path d="M0,0 L0,6 L6,3 z" fill="#6366f1"/>
+          </marker>
+        </defs>
+        <!-- Raw signals -->
+        <rect x="10" y="10" width="280" height="60" rx="8" fill="#1e2235" stroke="#334155" stroke-width="1"/>
+        <text x="20" y="30" fill="#94a3b8" font-size="9" font-weight="600">원시 신호 (비정형 · 대용량)</text>
+        <text x="20" y="46" fill="#64748b" font-size="8">클릭 1,247개  저장 83개  체류시간 평균 2.3분</text>
+        <text x="20" y="60" fill="#64748b" font-size="8">리뷰 12개  길찾기 34번  예약 전환 7회</text>
+
+        <!-- Arrow down -->
+        <line x1="150" y1="70" x2="150" y2="100" stroke="#6366f1" stroke-width="1.5" marker-end="url(#arr2)"/>
+        <text x="160" y="90" fill="#6366f1" font-size="8">비LLM 집계</text>
+
+        <!-- Pre-aggregation -->
+        <rect x="10" y="102" width="280" height="65" rx="8" fill="rgba(99,102,241,0.08)" stroke="rgba(99,102,241,0.3)" stroke-width="1"/>
+        <text x="20" y="122" fill="#a5b4fc" font-size="9" font-weight="600">사전 집계 (LLM 없이 처리)</text>
+        <text x="20" y="138" fill="#818cf8" font-size="8">카페 카테고리: 43회 (최다)  · 조용한 장소: 28회</text>
+        <text x="20" y="152" fill="#818cf8" font-size="8">최근 7일 비중: 67%  · 예약 전환율: 8.4%</text>
+        <text x="20" y="163" fill="#818cf8" font-size="8">명시적 리뷰와 충돌 여부: 없음</text>
+
+        <!-- Arrow down -->
+        <line x1="150" y1="167" x2="150" y2="195" stroke="#6366f1" stroke-width="1.5" marker-end="url(#arr2)"/>
+        <text x="160" y="186" fill="#6366f1" font-size="8">10B Student</text>
+
+        <!-- Output -->
+        <rect x="10" y="197" width="280" height="73" rx="8" fill="rgba(16,185,129,0.07)" stroke="rgba(16,185,129,0.3)" stroke-width="1"/>
+        <text x="20" y="217" fill="#34d399" font-size="9" font-weight="600">구조화 출력 (JSON)</text>
+        <text x="20" y="232" fill="#6ee7b7" font-size="8">"signal": "조용한 카페 반복 관심"</text>
+        <text x="20" y="246" fill="#6ee7b7" font-size="8">"strength": "medium"  "confidence": 0.74</text>
+        <text x="20" y="260" fill="#6ee7b7" font-size="8">"evidence": ["click×43", "save×8", "dwell_high"]</text>
+      </svg>
+    </div>
+
+    <!-- KD Method -->
+    <div class="space-y-4">
+      <div class="card p-5">
+        <h4 class="text-sm font-bold text-slate-300 mb-3">KD 방법: Response KD + SFT</h4>
+        <div class="space-y-3 text-sm text-slate-400">
+          <div class="flex gap-3">
+            <span class="text-indigo-400 mt-0.5">①</span>
+            <div><strong class="text-slate-200">Teacher(235B)가 정답 JSON 생성</strong> — 대규모 데이터로 고품질 레이블 작성</div>
+          </div>
+          <div class="flex gap-3">
+            <span class="text-indigo-400 mt-0.5">②</span>
+            <div><strong class="text-slate-200">Student(10B) SFT 학습</strong> — teacher 출력을 모방하도록 파인튜닝 (black-box KD)</div>
+          </div>
+          <div class="flex gap-3">
+            <span class="text-indigo-400 mt-0.5">③</span>
+            <div><strong class="text-slate-200">서빙 시 teacher 불필요</strong> — student만으로 동일 형식 출력 가능</div>
+          </div>
+        </div>
+        <div class="mt-3 p-3 rounded-lg text-xs" style="background:#0a0d1a;border:1px solid #1e2235">
+          <span class="text-yellow-400">⚠ 핵심 인사이트:</span>
+          <span class="text-slate-400"> implicit log는 LLM에 넣기 전에 반드시 비LLM aggregation 먼저.</span>
+          <br><span class="text-slate-500">토큰 1000개 → 20개로 압축 후 입력하면 비용·속도 추가 절감.</span>
+        </div>
+      </div>
+
+      <!-- Paper cards -->
+      <div class="paper-card card p-4">
+        <div class="flex items-start justify-between mb-1">
+          <span class="text-xs font-bold text-indigo-400">PURE</span>
+          <a href="https://arxiv.org/abs/2502.14541" target="_blank" class="text-xs text-slate-500 hover:text-indigo-400">arxiv →</a>
+        </div>
+        <div class="text-xs font-medium text-slate-200 mb-1">LLM-based User Profile Management for Recommender System</div>
+        <div class="text-xs text-slate-500">Review Extractor + Profile Updater 구조. 사용자 리뷰에서 선호와 아이템 특성을 추출해 프로필을 지속 관리. token 제한 해결.</div>
+      </div>
+      <div class="paper-card green card p-4">
+        <div class="flex items-start justify-between mb-1">
+          <span class="text-xs font-bold text-green-400">RDRec</span>
+          <a href="https://arxiv.org/abs/2405.10587" target="_blank" class="text-xs text-slate-500 hover:text-green-400">arxiv →</a>
+        </div>
+        <div class="text-xs font-medium text-slate-200 mb-1">Rationale-Guided Distillation for Sequential Recommendation</div>
+        <div class="text-xs text-slate-500">대형 LM의 rationale을 compact recommender에 distill. 리뷰 기반 사용자 선호와 아이템 속성을 student에 전수.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- STEP 2 -->
+<section id="step2" class="px-6 py-16 max-w-6xl mx-auto" style="border-top:1px solid var(--border)">
+  <div class="section-number mb-2">Step 2</div>
+  <h2 class="text-3xl font-bold mb-2">사용자 신호 병합 (충돌 해결)</h2>
+  <p class="text-slate-400 mb-8 max-w-2xl">implicit(행동) 신호와 explicit(리뷰·발화) 신호를 통합하되, 상충되는 정보를 정확하게 판단합니다.</p>
+
+  <!-- Analogy -->
+  <div class="analogy-box p-5 mb-8">
+    <div class="text-xs font-bold text-indigo-400 mb-2">💡 비유: 형사의 증언 교차 검증</div>
+    <p class="text-sm text-slate-300">
+      목격자A(클릭 로그)와 목격자B(리뷰 텍스트)의 진술이 다를 때, 형사는 어느 쪽을 믿을지 판단합니다.
+      "고기집을 자주 검색했지만 냄새 싫다고 리뷰 남김" — 이 때 단순히 합치면 안 되고 <strong class="text-white">어떤 신호가 더 신뢰할 만한지</strong> 판단해야 합니다.
+    </p>
+  </div>
+
+  <div class="grid md:grid-cols-2 gap-8 mb-8">
+    <!-- Conflict example -->
+    <div class="card p-5">
+      <h4 class="text-sm font-bold text-slate-300 mb-4">충돌 케이스 예시</h4>
+      <div class="space-y-3 mb-5">
+        <div class="p-3 rounded-lg" style="background:#1a1025">
+          <div class="text-xs font-bold text-purple-400 mb-1">Implicit 신호 (행동)</div>
+          <div class="text-xs text-slate-400">고기집 클릭 47회, 저장 12개, 체류시간 높음</div>
+        </div>
+        <div class="flex justify-center text-slate-600 text-lg">⚡ 충돌</div>
+        <div class="p-3 rounded-lg" style="background:#1a1025">
+          <div class="text-xs font-bold text-cyan-400 mb-1">Explicit 신호 (리뷰)</div>
+          <div class="text-xs text-slate-400">"고기 냄새 배는 곳은 정말 싫어요. 재방문 안 할 것 같아요."</div>
+        </div>
+      </div>
+
+      <div class="space-y-2">
+        <div class="p-3 rounded-lg border" style="border-color:#ef4444;background:rgba(239,68,68,0.05)">
+          <div class="text-xs font-bold text-red-400 mb-1">❌ 잘못된 병합</div>
+          <div class="text-xs text-slate-400">사용자는 고기집을 선호한다.</div>
+        </div>
+        <div class="p-3 rounded-lg border" style="border-color:#10b981;background:rgba(16,185,129,0.05)">
+          <div class="text-xs font-bold text-green-400 mb-1">✅ 올바른 병합</div>
+          <div class="text-xs text-slate-400">사용자는 고기집을 탐색하지만, <strong class="text-slate-200">연기·냄새가 강한 곳은 부정적으로 평가</strong>한다. 환기 잘 되는 고기집 선호 가능성.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Preference KD explanation -->
+    <div class="space-y-4">
+      <div class="card p-5">
+        <h4 class="text-sm font-bold text-slate-300 mb-3">KD 방법: SFT + Preference KD</h4>
+        <div class="space-y-3 text-sm text-slate-400">
+          <div class="flex gap-3">
+            <span class="text-cyan-400 mt-0.5">①</span>
+            <div><strong class="text-slate-200">SFT만으로는 부족</strong> — 애매한 케이스에서 "어떤 병합이 더 나은지"를 배워야 함</div>
+          </div>
+          <div class="flex gap-3">
+            <span class="text-cyan-400 mt-0.5">②</span>
+            <div><strong class="text-slate-200">Teacher가 chosen/rejected pair 생성</strong> — 좋은 병합 결과 vs 나쁜 병합 결과</div>
+          </div>
+          <div class="flex gap-3">
+            <span class="text-cyan-400 mt-0.5">③</span>
+            <div><strong class="text-slate-200">DPO로 student 학습</strong> — 별도 reward model 없이 preference pair로 직접 최적화</div>
+          </div>
+          <div class="flex gap-3">
+            <span class="text-cyan-400 mt-0.5">④</span>
+            <div><strong class="text-slate-200">PLaD로 용량 격차 보완</strong> — 235B→10B 격차가 클 때 student가 teacher를 단순 복사하지 않도록</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Chosen/Rejected visualization -->
+      <div class="card p-4">
+        <h4 class="text-xs font-bold text-slate-400 mb-3">학습 데이터 구조 (Preference Pair)</h4>
+        <div class="space-y-2 text-xs">
+          <div class="p-2 rounded" style="background:rgba(16,185,129,0.08);border:1px solid rgba(16,185,129,0.2)">
+            <span class="text-green-400 font-bold">chosen:</span>
+            <span class="text-slate-400 ml-2">탐색성 클릭 + 명시적 부정 리뷰 → "냄새 강한 고기집 회피" 선호로 처리</span>
+          </div>
+          <div class="p-2 rounded" style="background:rgba(239,68,68,0.08);border:1px solid rgba(239,68,68,0.2)">
+            <span class="text-red-400 font-bold">rejected:</span>
+            <span class="text-slate-400 ml-2">클릭 수만 보고 "고기집 선호"로 단순 합산</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="paper-card yellow card p-4">
+        <div class="flex items-start justify-between mb-1">
+          <span class="text-xs font-bold text-yellow-400">DPO</span>
+          <a href="https://arxiv.org/abs/2305.18290" target="_blank" class="text-xs text-slate-500 hover:text-yellow-400">arxiv →</a>
+        </div>
+        <div class="text-xs font-medium text-slate-200 mb-1">Direct Preference Optimization (NeurIPS 2023)</div>
+        <div class="text-xs text-slate-500">RLHF보다 단순하고 안정적인 선호 학습. reward model 없이 preference pair만으로 직접 최적화. NeurIPS 2023 발표.</div>
+      </div>
+      <div class="paper-card card p-4">
+        <div class="flex items-start justify-between mb-1">
+          <span class="text-xs font-bold text-indigo-400">PLaD</span>
+          <a href="https://arxiv.org/abs/2406.02886" target="_blank" class="text-xs text-slate-500 hover:text-indigo-400">arxiv →</a>
+        </div>
+        <div class="text-xs font-medium text-slate-200 mb-1">Preference Learning as Distillation</div>
+        <div class="text-xs text-slate-500">teacher-student capacity gap이 클 때 유용. pseudo-preference pair로 student가 teacher를 상대적으로 선호하도록 학습.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- STEP 3 -->
+<section id="step3" class="px-6 py-16 max-w-6xl mx-auto" style="border-top:1px solid var(--border)">
+  <div class="section-number mb-2">Step 3</div>
+  <h2 class="text-3xl font-bold mb-2">후보 노트 생성 (구조화 추출)</h2>
+  <p class="text-slate-400 mb-8 max-w-2xl">병합된 사용자 맥락에서 프로필에 저장할 정형화된 노트를 생성합니다. 자유 텍스트가 아닌 표준 양식이 중요합니다.</p>
+
+  <!-- Analogy -->
+  <div class="analogy-box p-5 mb-8">
+    <div class="text-xs font-bold text-indigo-400 mb-2">💡 비유: 고객 카드 작성</div>
+    <p class="text-sm text-slate-300">
+      영업사원이 고객 메모를 <strong class="text-white">자유 문장</strong>으로 쓰면 나중에 검색과 분석이 어렵습니다.
+      반면 <strong class="text-white">표준 양식</strong>(분야/성향/신뢰도/근거)으로 기록하면 시스템이 활용할 수 있습니다.
+      Step 3은 이 "표준 양식 작성"을 작은 모델이 정확하게 수행하도록 학습시킵니다.
+    </p>
+  </div>
+
+  <div class="grid md:grid-cols-2 gap-8">
+    <!-- Schema visualization -->
+    <div class="card p-5">
+      <h4 class="text-sm font-bold text-slate-300 mb-4">출력 스키마 (고정 형식)</h4>
+      <div class="rounded-lg p-4 font-mono text-xs overflow-x-auto" style="background:#0a0d1a;border:1px solid #1e2235">
+<pre style="color:#e2e8f0;margin:0">{
+  <span style="color:#a78bfa">"candidate_notes"</span>: [{
+    <span style="color:#a78bfa">"factor"</span>: <span style="color:#34d399">"ambience"</span>,
+    <span style="color:#a78bfa">"polarity"</span>: <span style="color:#34d399">"positive"</span>,
+    <span style="color:#a78bfa">"note"</span>: <span style="color:#34d399">"조용하고 대화하기 좋은
+             카페를 선호"</span>,
+    <span style="color:#a78bfa">"evidence"</span>: [
+      { <span style="color:#64748b">"source"</span>: <span style="color:#fbbf24">"review"</span> },
+      { <span style="color:#64748b">"source"</span>: <span style="color:#fbbf24">"save"</span>,
+        <span style="color:#64748b">"count"</span>: 3 }
+    ],
+    <span style="color:#a78bfa">"confidence"</span>: <span style="color:#f97316">0.86</span>,
+    <span style="color:#a78bfa">"update_priority"</span>: <span style="color:#34d399">"high"</span>
+  }]
+}</pre>
+      </div>
+      <div class="mt-4 grid grid-cols-2 gap-2 text-xs">
+        <div class="p-2 rounded" style="background:#111422;border:1px solid #1e2235">
+          <div class="text-indigo-400 font-bold mb-1">factor</div>
+          <div class="text-slate-500">분야 분류 (분위기/음식/가격/위치 등)</div>
+        </div>
+        <div class="p-2 rounded" style="background:#111422;border:1px solid #1e2235">
+          <div class="text-green-400 font-bold mb-1">polarity</div>
+          <div class="text-slate-500">긍정/부정/중립</div>
+        </div>
+        <div class="p-2 rounded" style="background:#111422;border:1px solid #1e2235">
+          <div class="text-yellow-400 font-bold mb-1">confidence</div>
+          <div class="text-slate-500">0.0~1.0 신뢰도 (fallback 기준)</div>
+        </div>
+        <div class="p-2 rounded" style="background:#111422;border:1px solid #1e2235">
+          <div class="text-cyan-400 font-bold mb-1">evidence</div>
+          <div class="text-slate-500">근거 출처 (ranking에 활용)</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- KD + Papers -->
+    <div class="space-y-4">
+      <div class="card p-5">
+        <h4 class="text-sm font-bold text-slate-300 mb-3">KD 방법: Schema-Constrained Response KD</h4>
+        <div class="text-sm text-slate-400 space-y-3">
+          <p>자유 텍스트 생성이 아니라 <strong class="text-slate-200">JSON 스키마 준수</strong>가 핵심입니다. 작은 모델은 다음을 정확히 수행해야 합니다:</p>
+          <div class="space-y-2">
+            <div class="flex items-center gap-2">
+              <div class="w-2 h-2 rounded-full bg-green-500"></div>
+              <span>schema validity (형식 오류 없음)</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="w-2 h-2 rounded-full bg-green-500"></div>
+              <span>factor 분류 정확도</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="w-2 h-2 rounded-full bg-green-500"></div>
+              <span>confidence 수치 calibration</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="w-2 h-2 rounded-full bg-green-500"></div>
+              <span>중복 노트 생성 억제</span>
+            </div>
+            <div class="flex items-center gap-2">
+              <div class="w-2 h-2 rounded-full bg-green-500"></div>
+              <span>ranking feature로 쓸 수 있는 일관성</span>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="paper-card card p-4">
+        <div class="flex items-start justify-between mb-1">
+          <span class="text-xs font-bold text-indigo-400">Qwen3</span>
+          <a href="https://arxiv.org/abs/2505.09388" target="_blank" class="text-xs text-slate-500 hover:text-indigo-400">arxiv →</a>
+        </div>
+        <div class="text-xs font-medium text-slate-200 mb-1">Qwen3 Technical Report (2025)</div>
+        <div class="text-xs text-slate-500">Qwen3 계열 내 strong-to-weak distillation 구조 설명. 235B(teacher)→8~14B(student) 압축 전략과 동일한 철학. 한국어·한자 지원 포함.</div>
+      </div>
+      <div class="paper-card green card p-4">
+        <div class="flex items-start justify-between mb-1">
+          <span class="text-xs font-bold text-green-400">InstructUIE</span>
+          <a href="https://arxiv.org/abs/2304.08085" target="_blank" class="text-xs text-slate-500 hover:text-green-400">arxiv →</a>
+        </div>
+        <div class="text-xs font-medium text-slate-200 mb-1">Unified Information Extraction</div>
+        <div class="text-xs text-slate-500">다양한 IE task를 instruction 기반 text-to-text로 통합. task 간 dependency 포착. Step 3의 구조화 추출 설계 참고.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- STEP 4 -->
+<section id="step4" class="px-6 py-16 max-w-6xl mx-auto" style="border-top:1px solid var(--border)">
+  <div class="section-number mb-2">Step 4</div>
+  <h2 class="text-3xl font-bold mb-2">프로필 업데이트 — 가장 큰 병목</h2>
+  <p class="text-slate-400 mb-8 max-w-2xl">새로 생성된 후보 노트를 기존 프로필 노트와 비교해 업데이트/병합/신규생성/무시 중 하나를 결정합니다.</p>
+
+  <!-- Analogy -->
+  <div class="analogy-box p-5 mb-8">
+    <div class="text-xs font-bold text-indigo-400 mb-2">💡 비유: 명함 정리</div>
+    <p class="text-sm text-slate-300">
+      새 명함이 들어왔을 때 명함첩의 <strong class="text-white">모든 명함</strong>을 하나씩 비교하면 시간이 너무 오래 걸립니다.
+      영리한 방법은 <strong class="text-white">관련 서랍만 열어</strong> 유사한 명함 몇 장과만 비교하는 것입니다.
+      임베딩 검색으로 관련 노트 top-k를 찾고, 1번의 LLM 호출로 일괄 처리합니다.
+    </p>
+  </div>
+
+  <!-- Bad vs Good comparison -->
+  <div class="grid md:grid-cols-2 gap-6 mb-8">
+    <div class="card p-5" style="border-color:#ef4444">
+      <div class="tag mb-3" style="background:rgba(239,68,68,0.15);color:#f87171">비효율적 방식 (현재)</div>
+      <svg viewBox="0 0 260 200" class="w-full mb-3">
+        <rect x="10" y="10" width="100" height="35" rx="6" fill="rgba(99,102,241,0.2)" stroke="rgba(99,102,241,0.4)" stroke-width="1"/>
+        <text x="60" y="31" text-anchor="middle" fill="#a5b4fc" font-size="9">후보 노트 1개</text>
+        <line x1="110" y1="27" x2="140" y2="47" stroke="#ef4444" stroke-width="1" stroke-dasharray="4"/>
+        <line x1="110" y1="27" x2="140" y2="77" stroke="#ef4444" stroke-width="1" stroke-dasharray="4"/>
+        <line x1="110" y1="27" x2="140" y2="107" stroke="#ef4444" stroke-width="1" stroke-dasharray="4"/>
+        <line x1="110" y1="27" x2="140" y2="137" stroke="#ef4444" stroke-width="1" stroke-dasharray="4"/>
+        <line x1="110" y1="27" x2="140" y2="167" stroke="#ef4444" stroke-width="1" stroke-dasharray="4"/>
+        <rect x="140" y="35" width="110" height="24" rx="5" fill="#1e2235" stroke="#334155" stroke-width="1"/>
+        <text x="195" y="51" text-anchor="middle" fill="#64748b" font-size="8">기존 노트 #1 → LLM 호출</text>
+        <rect x="140" y="65" width="110" height="24" rx="5" fill="#1e2235" stroke="#334155" stroke-width="1"/>
+        <text x="195" y="81" text-anchor="middle" fill="#64748b" font-size="8">기존 노트 #2 → LLM 호출</text>
+        <rect x="140" y="95" width="110" height="24" rx="5" fill="#1e2235" stroke="#334155" stroke-width="1"/>
+        <text x="195" y="111" text-anchor="middle" fill="#64748b" font-size="8">기존 노트 #3 → LLM 호출</text>
+        <rect x="140" y="125" width="110" height="24" rx="5" fill="#1e2235" stroke="#334155" stroke-width="1"/>
+        <text x="195" y="141" text-anchor="middle" fill="#64748b" font-size="8">기존 노트 #4 → LLM 호출</text>
+        <rect x="140" y="155" width="110" height="24" rx="5" fill="#1e2235" stroke="#334155" stroke-width="1"/>
+        <text x="195" y="171" text-anchor="middle" fill="#64748b" font-size="8">기존 노트 #N → LLM 호출</text>
+        <text x="130" y="195" text-anchor="middle" fill="#ef4444" font-size="9" font-weight="600">N번 LLM 호출 → 비용 폭증</text>
+      </svg>
+    </div>
+
+    <div class="card p-5" style="border-color:#10b981">
+      <div class="tag mb-3" style="background:rgba(16,185,129,0.15);color:#34d399">효율적 방식 (권장)</div>
+      <svg viewBox="0 0 260 200" class="w-full mb-3">
+        <defs>
+          <marker id="arr3" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto">
+            <path d="M0,0 L0,6 L6,3 z" fill="#10b981"/>
+          </marker>
+        </defs>
+        <rect x="5" y="10" width="80" height="28" rx="5" fill="rgba(99,102,241,0.2)" stroke="rgba(99,102,241,0.4)" stroke-width="1"/>
+        <text x="45" y="27" text-anchor="middle" fill="#a5b4fc" font-size="8">후보 노트</text>
+        <line x1="85" y1="24" x2="110" y2="24" stroke="#10b981" stroke-width="1.5" marker-end="url(#arr3)"/>
+        <rect x="112" y="10" width="80" height="28" rx="5" fill="rgba(16,185,129,0.1)" stroke="rgba(16,185,129,0.3)" stroke-width="1"/>
+        <text x="152" y="22" text-anchor="middle" fill="#34d399" font-size="8">임베딩 검색</text>
+        <text x="152" y="33" text-anchor="middle" fill="#34d399" font-size="7">(비LLM)</text>
+        <line x1="192" y1="24" x2="217" y2="24" stroke="#10b981" stroke-width="1.5" marker-end="url(#arr3)"/>
+        <rect x="219" y="10" width="36" height="28" rx="5" fill="rgba(16,185,129,0.1)" stroke="rgba(16,185,129,0.3)" stroke-width="1"/>
+        <text x="237" y="22" text-anchor="middle" fill="#34d399" font-size="8">top-k</text>
+        <text x="237" y="33" text-anchor="middle" fill="#34d399" font-size="7">선택</text>
+
+        <line x1="152" y1="38" x2="152" y2="60" stroke="#10b981" stroke-width="1.5" marker-end="url(#arr3)"/>
+        <rect x="40" y="62" width="220" height="55" rx="7" fill="rgba(16,185,129,0.06)" stroke="rgba(16,185,129,0.25)" stroke-width="1"/>
+        <text x="150" y="80" text-anchor="middle" fill="#34d399" font-size="9" font-weight="700">10B Student (1회 배치 호출)</text>
+        <text x="150" y="95" text-anchor="middle" fill="#6ee7b7" font-size="8">후보 + top-k 노트 동시 처리</text>
+        <text x="150" y="108" text-anchor="middle" fill="#6ee7b7" font-size="8">update / merge / create / no_update 결정</text>
+
+        <line x1="150" y1="117" x2="150" y2="140" stroke="#10b981" stroke-width="1.5" marker-end="url(#arr3)"/>
+        <rect x="40" y="142" width="220" height="48" rx="7" fill="#0a1a14" stroke="rgba(16,185,129,0.2)" stroke-width="1"/>
+        <text x="150" y="162" text-anchor="middle" fill="#34d399" font-size="8">"action":"merge" "target":"n_013"</text>
+        <text x="150" y="176" text-anchor="middle" fill="#6ee7b7" font-size="8">"confidence":0.88 "fallback_required":false</text>
+
+        <text x="150" y="196" text-anchor="middle" fill="#10b981" font-size="9" font-weight="600">1번 LLM 호출 → 비용 고정</text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- Fallback conditions -->
+  <div class="card p-5 mb-6">
+    <h4 class="text-sm font-bold text-slate-300 mb-3">Fallback 발동 조건 (10B → 235B 에스컬레이션)</h4>
+    <div class="overflow-x-auto">
+      <table class="w-full text-xs">
+        <thead>
+          <tr style="border-bottom:1px solid #1e2235">
+            <th class="text-left py-2 pr-4 text-slate-500 font-medium">조건</th>
+            <th class="text-left py-2 pr-4 text-slate-500 font-medium">예시</th>
+            <th class="text-left py-2 text-slate-500 font-medium">처리</th>
+          </tr>
+        </thead>
+        <tbody class="space-y-1">
+          <tr style="border-bottom:1px solid #0d0f1a">
+            <td class="py-2 pr-4 text-yellow-400">낮은 신뢰도</td>
+            <td class="py-2 pr-4 text-slate-400">confidence &lt; 0.5</td>
+            <td class="py-2 text-slate-400">235B 재처리</td>
+          </tr>
+          <tr style="border-bottom:1px solid #0d0f1a">
+            <td class="py-2 pr-4 text-red-400">스키마 오류</td>
+            <td class="py-2 pr-4 text-slate-400">JSON 형식 불일치</td>
+            <td class="py-2 text-slate-400">235B 재처리</td>
+          </tr>
+          <tr style="border-bottom:1px solid #0d0f1a">
+            <td class="py-2 pr-4 text-orange-400">심각한 충돌</td>
+            <td class="py-2 pr-4 text-slate-400">기존 프로필과 정반대 결론</td>
+            <td class="py-2 text-slate-400">235B 재처리</td>
+          </tr>
+          <tr>
+            <td class="py-2 pr-4 text-slate-400">정상 케이스</td>
+            <td class="py-2 pr-4 text-slate-400">~95%의 일반 상황</td>
+            <td class="py-2 text-green-400">10B 처리 완료</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Paper cards -->
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="card p-5">
+      <h4 class="text-sm font-bold text-slate-300 mb-3">KD 방법: Structured Agent Distillation</h4>
+      <p class="text-xs text-slate-400 mb-3">Step 4의 10B student는 단순한 텍스트 생성기가 아니라 <strong class="text-slate-200">판단 후 액션을 내는 에이전트</strong>입니다. 학습 데이터에 <code>[REASON]</code>과 <code>[ACT]</code>를 분리해 rationale fidelity와 action consistency를 보존합니다.</p>
+      <div class="rounded p-3 text-xs font-mono" style="background:#0a0d1a;border:1px solid #1e2235">
+        <div class="text-slate-500 mb-1">// 학습용 (serving에는 미포함)</div>
+        <div><span style="color:#a78bfa">"reason"</span>: <span style="color:#34d399">"n_013과 주제 일치 → merge"</span>,</div>
+        <div><span style="color:#a78bfa">"action"</span>: <span style="color:#34d399">"merge"</span>,</div>
+        <div><span style="color:#a78bfa">"target_note_id"</span>: <span style="color:#34d399">"n_013"</span></div>
+      </div>
+    </div>
+    <div class="space-y-3">
+      <div class="paper-card red card p-4">
+        <div class="flex items-start justify-between mb-1">
+          <span class="text-xs font-bold text-red-400">SLIM</span>
+          <a href="https://arxiv.org/abs/2403.04260" target="_blank" class="text-xs text-slate-500 hover:text-red-400">arxiv →</a>
+        </div>
+        <div class="text-xs font-medium text-slate-200 mb-1">Step-by-step KD for Sequential Recommendation</div>
+        <div class="text-xs text-slate-500">대형 teacher의 CoT rationale을 student(LLaMA2-7B)에 distill. rationale 인코딩을 dense vector로 변환해 추천 임베딩에 주입. SLIM이라는 이름은 "slim하게 서빙"의 의미.</div>
+      </div>
+      <div class="paper-card card p-4">
+        <div class="flex items-start justify-between mb-1">
+          <span class="text-xs font-bold text-indigo-400">SAD</span>
+          <a href="https://arxiv.org/html/2505.13820v1" target="_blank" class="text-xs text-slate-500 hover:text-indigo-400">arxiv →</a>
+        </div>
+        <div class="text-xs font-medium text-slate-200 mb-1">Structured Agent Distillation</div>
+        <div class="text-xs text-slate-500">agent trajectory를 단순 token imitation이 아니라 REASON/ACT span으로 분리해 학습. reasoning fidelity와 action consistency를 동시에 보존.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- INDUSTRY CASES -->
+<section id="industry" class="px-6 py-16 max-w-6xl mx-auto" style="border-top:1px solid var(--border)">
+  <div class="section-number mb-2">산업 사례</div>
+  <h2 class="text-3xl font-bold mb-4">글로벌 빅테크도 같은 방법을 쓴다</h2>
+  <p class="text-slate-400 mb-10 max-w-2xl">Knowledge Distillation을 실제 서비스에 적용한 사례들로, 제안하는 접근법의 실현 가능성과 효과를 검증합니다.</p>
+
+  <div class="grid md:grid-cols-3 gap-6 mb-10">
+    <!-- Pinterest -->
+    <div class="card p-6" style="border-color:#e60023">
+      <div class="flex items-center gap-3 mb-4">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background:rgba(230,0,35,0.15)">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="#e60023"><path d="M12 0C5.373 0 0 5.373 0 12c0 5.084 3.163 9.426 7.627 11.174-.105-.949-.2-2.405.042-3.441.218-.937 1.407-5.965 1.407-5.965s-.359-.719-.359-1.782c0-1.668.967-2.914 2.171-2.914 1.023 0 1.518.769 1.518 1.69 0 1.029-.655 2.568-.994 3.995-.283 1.194.599 2.169 1.777 2.169 2.133 0 3.772-2.249 3.772-5.495 0-2.873-2.064-4.882-5.012-4.882-3.414 0-5.418 2.561-5.418 5.207 0 1.031.397 2.138.893 2.738a.36.36 0 0 1 .083.345l-.333 1.36c-.053.22-.174.267-.402.161-1.499-.698-2.436-2.889-2.436-4.649 0-3.785 2.75-7.262 7.929-7.262 4.163 0 7.398 2.967 7.398 6.931 0 4.136-2.607 7.464-6.227 7.464-1.216 0-2.359-.632-2.75-1.378l-.748 2.853c-.271 1.043-1.002 2.35-1.492 3.146C9.57 23.812 10.763 24 12 24c6.627 0 12-5.373 12-12S18.627 0 12 0z"/></svg>
+        </div>
+        <div>
+          <div class="font-bold text-sm">Pinterest</div>
+          <div class="text-xs text-slate-500">검색 관련성 KD (CIKM '24)</div>
+        </div>
+      </div>
+      <div class="space-y-3 text-xs text-slate-400">
+        <div><strong class="text-slate-200">문제:</strong> LLM cross-encoder가 검색 품질은 높지만 실시간 서빙에 부적합 (비용·지연)</div>
+        <div><strong class="text-slate-200">해결:</strong> 235B cross-encoder teacher → 경량 student model로 KD. teacher가 5-scale 관련성 레이블 생성 → student SFT 학습</div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="p-2 rounded text-center" style="background:#1a0a0a">
+            <div class="text-red-400 font-bold text-base">+2.18%</div>
+            <div class="text-slate-600">nDCG@20 향상</div>
+          </div>
+          <div class="p-2 rounded text-center" style="background:#1a0a0a">
+            <div class="text-green-400 font-bold text-base">+1.5%</div>
+            <div class="text-slate-600">검색 성과율</div>
+          </div>
+        </div>
+      </div>
+      <a href="https://arxiv.org/html/2410.17152v1" target="_blank" class="inline-block mt-4 text-xs text-slate-500 hover:text-red-400">논문 보기 →</a>
+    </div>
+
+    <!-- Tencent LEADRE -->
+    <div class="card p-6" style="border-color:#12b7f5">
+      <div class="flex items-center gap-3 mb-4">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background:rgba(18,183,245,0.15)">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="#12b7f5"><path d="M12 0C5.373 0 0 5.373 0 12s5.373 12 12 12 12-5.373 12-12S18.627 0 12 0zm0 2c5.514 0 10 4.486 10 10s-4.486 10-10 10S2 17.514 2 12 6.486 2 12 2zm-1.5 4.5v3H9v1.5h1.5v3H12v-3h1.5V9.5H12v-3h-1.5zm3 0v3H15v1.5h-1.5v3H12v-1.5h-1.5V12H12V9.5h-1.5V9H12V6.5h1.5z"/></svg>
+        </div>
+        <div>
+          <div class="font-bold text-sm">Tencent LEADRE</div>
+          <div class="text-xs text-slate-500">광고 추천 (VLDB '25)</div>
+        </div>
+      </div>
+      <div class="space-y-3 text-xs text-slate-400">
+        <div><strong class="text-slate-200">문제:</strong> implicit intent, sparse behavior, LLM과 광고 시스템 간 knowledge gap, 수십억 요청/일 처리</div>
+        <div><strong class="text-slate-200">해결:</strong> latency-sensitive + latency-tolerant 모듈 분리. DPO로 광고 도메인 align. TensorRT-LLM 가속화</div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="p-2 rounded text-center" style="background:#0a0d1a">
+            <div class="text-cyan-400 font-bold text-base">+1.57%</div>
+            <div class="text-slate-600">WeChat GMV</div>
+          </div>
+          <div class="p-2 rounded text-center" style="background:#0a0d1a">
+            <div class="text-cyan-400 font-bold text-base">+1.17%</div>
+            <div class="text-slate-600">Moments GMV</div>
+          </div>
+        </div>
+      </div>
+      <a href="https://arxiv.org/abs/2411.13789" target="_blank" class="inline-block mt-4 text-xs text-slate-500 hover:text-cyan-400">논문 보기 →</a>
+    </div>
+
+    <!-- PinFM -->
+    <div class="card p-6" style="border-color:#6366f1">
+      <div class="flex items-center gap-3 mb-4">
+        <div class="w-10 h-10 rounded-xl flex items-center justify-center" style="background:rgba(99,102,241,0.15)">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="#6366f1"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
+        </div>
+        <div>
+          <div class="font-bold text-sm">Pinterest PinFM</div>
+          <div class="text-xs text-slate-500">Foundation Model (2025)</div>
+        </div>
+      </div>
+      <div class="space-y-3 text-xs text-slate-400">
+        <div><strong class="text-slate-200">특징:</strong> 20B+ parameter transformer를 user activity로 pretrain. millions of items/sec scoring 요구사항</div>
+        <div><strong class="text-slate-200">최적화:</strong> DCAT(Deduplicated Cross-Attention Transformer)로 중복 user sequence 처리 제거</div>
+        <div class="p-2 rounded text-center" style="background:#0a0a1a">
+          <div class="text-indigo-400 font-bold text-2xl">+600%</div>
+          <div class="text-slate-600">DCAT throughput 개선</div>
+        </div>
+      </div>
+      <a href="https://arxiv.org/abs/2507.12704" target="_blank" class="inline-block mt-4 text-xs text-slate-500 hover:text-indigo-400">논문 보기 →</a>
+    </div>
+  </div>
+
+  <!-- Additional cases -->
+  <div class="grid md:grid-cols-2 gap-4">
+    <div class="card p-5">
+      <div class="text-xs font-bold text-slate-400 mb-1">Pinterest — 요청 레벨 중복 제거</div>
+      <div class="text-sm font-medium text-slate-200 mb-2">Request-Level Deduplication</div>
+      <p class="text-xs text-slate-500">사용자 sequence(~16K token)가 candidate item마다 수천 번 중복되는 문제를 해결. request-level data를 1번만 처리 후 재사용. storage·training·serving cost 대폭 절감.</p>
+      <a href="https://medium.com/pinterest-engineering/scaling-recommendation-systems-with-request-level-deduplication-93bd514142d9" target="_blank" class="text-xs text-slate-600 hover:text-indigo-400 mt-2 inline-block">Medium 블로그 →</a>
+    </div>
+    <div class="card p-5">
+      <div class="text-xs font-bold text-slate-400 mb-1">ReFORM — 맛집 추천</div>
+      <div class="text-sm font-medium text-slate-200 mb-2">Factor-Specific User & Item Profile</div>
+      <p class="text-xs text-slate-500">리뷰에서 분야별(분위기/맛/가격/위치) 사용자·아이템 프로필 생성. multi-factor attention으로 개인별 중요 factor 강조. 장소 추천 도메인에 직접 적용 가능.</p>
+      <a href="https://arxiv.org/abs/2603.16236" target="_blank" class="text-xs text-slate-600 hover:text-indigo-400 mt-2 inline-block">arxiv →</a>
+    </div>
+  </div>
+</section>
+
+<!-- FINAL ARCHITECTURE -->
+<section id="final" class="px-6 py-16 max-w-6xl mx-auto" style="border-top:1px solid var(--border)">
+  <div class="section-number mb-2">최종 권장 구조</div>
+  <h2 class="text-3xl font-bold mb-4">Runtime 2회 호출 구조</h2>
+  <p class="text-slate-400 mb-10 max-w-2xl">4번의 대형 모델 호출을 2번의 경량 모델 호출로 통합합니다. 예외 케이스만 대형 모델에 에스컬레이션합니다.</p>
+
+  <!-- Final architecture diagram -->
+  <div class="card p-6 mb-8">
+    <svg viewBox="0 0 860 220" class="w-full" style="min-width:600px">
+      <defs>
+        <linearGradient id="ga" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" style="stop-color:#6366f1"/>
+          <stop offset="100%" style="stop-color:#8b5cf6"/>
+        </linearGradient>
+        <linearGradient id="gb" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" style="stop-color:#0891b2"/>
+          <stop offset="100%" style="stop-color:#10b981"/>
+        </linearGradient>
+        <linearGradient id="gc" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" style="stop-color:#d97706"/>
+          <stop offset="100%" style="stop-color:#ef4444"/>
+        </linearGradient>
+        <marker id="a4" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L8,3 z" fill="#475569"/>
+        </marker>
+        <marker id="a4g" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L8,3 z" fill="#10b981"/>
+        </marker>
+        <marker id="a4y" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto">
+          <path d="M0,0 L0,6 L8,3 z" fill="#f59e0b"/>
+        </marker>
+      </defs>
+
+      <!-- Input -->
+      <rect x="5" y="85" width="90" height="50" rx="8" fill="#1e2235" stroke="#334155" stroke-width="1"/>
+      <text x="50" y="107" text-anchor="middle" fill="#94a3b8" font-size="9" font-weight="600">사용자 행동</text>
+      <text x="50" y="121" text-anchor="middle" fill="#64748b" font-size="8">클릭·저장·리뷰</text>
+
+      <!-- Arrow -->
+      <line x1="95" y1="110" x2="125" y2="110" stroke="#475569" stroke-width="1.5" marker-end="url(#a4)"/>
+
+      <!-- Student A -->
+      <rect x="127" y="60" width="180" height="100" rx="10" fill="url(#ga)" opacity="0.92"/>
+      <text x="217" y="85" text-anchor="middle" fill="white" font-size="11" font-weight="700">Student A (10B)</text>
+      <text x="217" y="102" text-anchor="middle" fill="rgba(255,255,255,0.85)" font-size="9">Step 1 + 2 + 3 통합</text>
+      <text x="217" y="117" text-anchor="middle" fill="rgba(255,255,255,0.75)" font-size="8">신호압축 · 병합 · 노트생성</text>
+      <text x="217" y="130" text-anchor="middle" fill="rgba(255,255,255,0.65)" font-size="7">Response KD + Preference KD</text>
+      <text x="217" y="142" text-anchor="middle" fill="rgba(255,255,255,0.6)" font-size="7">Schema-Constrained SFT</text>
+
+      <!-- Arrow to Student B (normal) -->
+      <line x1="307" y1="110" x2="337" y2="110" stroke="#10b981" stroke-width="1.5" marker-end="url(#a4g)"/>
+      <text x="322" y="104" text-anchor="middle" fill="#34d399" font-size="7">정상</text>
+
+      <!-- Student B -->
+      <rect x="339" y="60" width="180" height="100" rx="10" fill="url(#gb)" opacity="0.92"/>
+      <text x="429" y="85" text-anchor="middle" fill="white" font-size="11" font-weight="700">Student B (10B)</text>
+      <text x="429" y="102" text-anchor="middle" fill="rgba(255,255,255,0.85)" font-size="9">Step 4 배치 업데이트</text>
+      <text x="429" y="117" text-anchor="middle" fill="rgba(255,255,255,0.75)" font-size="8">Embedding 검색 → top-k 선택</text>
+      <text x="429" y="130" text-anchor="middle" fill="rgba(255,255,255,0.65)" font-size="8">1회 배치 LLM 호출</text>
+      <text x="429" y="142" text-anchor="middle" fill="rgba(255,255,255,0.6)" font-size="7">Structured Agent KD</text>
+
+      <!-- Fallback arrow from A -->
+      <line x1="217" y1="160" x2="217" y2="178" stroke="#f59e0b" stroke-width="1" stroke-dasharray="4" marker-end="url(#a4y)"/>
+      <line x1="217" y1="178" x2="600" y2="178" stroke="#f59e0b" stroke-width="1" stroke-dasharray="4"/>
+      <line x1="600" y1="178" x2="600" y2="160" stroke="#f59e0b" stroke-width="1" stroke-dasharray="4" marker-end="url(#a4y)"/>
+
+      <!-- Fallback arrow from B -->
+      <line x1="429" y1="160" x2="429" y2="178" stroke="#f59e0b" stroke-width="1" stroke-dasharray="4"/>
+
+      <!-- Fallback box -->
+      <rect x="520" y="60" width="180" height="100" rx="10" fill="url(#gc)" opacity="0.75"/>
+      <text x="610" y="85" text-anchor="middle" fill="white" font-size="11" font-weight="700">Fallback (235B)</text>
+      <text x="610" y="102" text-anchor="middle" fill="rgba(255,255,255,0.85)" font-size="9">예외 케이스만 처리</text>
+      <text x="610" y="115" text-anchor="middle" fill="rgba(255,255,255,0.75)" font-size="8">confidence &lt; 0.5</text>
+      <text x="610" y="128" text-anchor="middle" fill="rgba(255,255,255,0.75)" font-size="8">schema error</text>
+      <text x="610" y="141" text-anchor="middle" fill="rgba(255,255,255,0.75)" font-size="8">심각한 충돌</text>
+      <text x="610" y="154" text-anchor="middle" fill="rgba(255,255,255,0.6)" font-size="7">~5% 케이스</text>
+
+      <!-- Arrow to output -->
+      <line x1="700" y1="110" x2="730" y2="110" stroke="#10b981" stroke-width="1.5" marker-end="url(#a4g)"/>
+      <line x1="519" y1="110" x2="517" y2="110" stroke="#10b981" stroke-width="0.5"/>
+
+      <!-- Normal path from B to output -->
+      <line x1="519" y1="110" x2="540" y2="110" stroke="#475569" stroke-width="1" stroke-dasharray="3"/>
+
+      <!-- Output -->
+      <rect x="732" y="85" width="120" height="50" rx="8" fill="#0a1a14" stroke="#10b981" stroke-width="1.5"/>
+      <text x="792" y="104" text-anchor="middle" fill="#10b981" font-size="9" font-weight="600">사용자 프로필</text>
+      <text x="792" y="119" text-anchor="middle" fill="#34d399" font-size="8">업데이트 완료</text>
+
+      <!-- Labels -->
+      <text x="217" y="185" text-anchor="middle" fill="#f59e0b" font-size="7">낮은 confidence, schema 오류, 충돌 → fallback</text>
+      <text x="429" y="200" text-anchor="middle" fill="#475569" font-size="7">정상 케이스 ~95%</text>
+    </svg>
+  </div>
+
+  <!-- Update type conditions table -->
+  <div class="grid md:grid-cols-2 gap-6 mb-8">
+    <div class="card p-5">
+      <h4 class="text-sm font-bold text-slate-300 mb-3">Step 4 업데이트 판단 기준</h4>
+      <div class="space-y-2 text-xs">
+        <div class="flex items-start gap-3 p-2 rounded" style="background:#0a1a14">
+          <span class="text-green-400 font-bold w-16 flex-shrink-0">update</span>
+          <span class="text-slate-400">명시적 리뷰 존재 + implicit 같은 방향 + 기존 프로필 충돌 없음 + strong signal(저장·예약) 있음</span>
+        </div>
+        <div class="flex items-start gap-3 p-2 rounded" style="background:#0a1a14">
+          <span class="text-cyan-400 font-bold w-16 flex-shrink-0">merge</span>
+          <span class="text-slate-400">기존 노트와 주제 일치 + 새 근거로 기존 노트 보강 가능</span>
+        </div>
+        <div class="flex items-start gap-3 p-2 rounded" style="background:#0a1a14">
+          <span class="text-indigo-400 font-bold w-16 flex-shrink-0">create</span>
+          <span class="text-slate-400">기존 프로필에 없는 새로운 factor 등장 + 충분한 근거</span>
+        </div>
+        <div class="flex items-start gap-3 p-2 rounded" style="background:#0a1a14">
+          <span class="text-slate-500 font-bold w-16 flex-shrink-0">no_update</span>
+          <span class="text-slate-400">클릭만 많고 저장·예약 없음 + 세션 목적 불명확 + 기존과 충돌</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Cost projection -->
+    <div class="card p-5">
+      <h4 class="text-sm font-bold text-slate-300 mb-3">업데이트 주기 최적화</h4>
+      <div class="space-y-3 text-xs text-slate-400">
+        <div class="flex gap-3">
+          <span class="text-green-400 font-bold w-20 flex-shrink-0">실시간</span>
+          <div>click·save·dwell 등 implicit signal → rule 기반 또는 10B delta update</div>
+        </div>
+        <div class="flex gap-3">
+          <span class="text-yellow-400 font-bold w-20 flex-shrink-0">비동기</span>
+          <div>리뷰·명시적 발화 → 더 강한 모델로 프로필 정리 (비실시간 허용)</div>
+        </div>
+        <div class="flex gap-3">
+          <span class="text-slate-400 font-bold w-20 flex-shrink-0">주기적</span>
+          <div>중복 노트 병합, 오래된 노트 decay, 충돌 해결 → batch job</div>
+        </div>
+      </div>
+      <div class="mt-4 p-3 rounded text-xs" style="background:#0a0d1a;border:1px solid #1e2235">
+        <span class="text-indigo-400 font-bold">📌 LEADRE 사례:</span>
+        <span class="text-slate-500"> latency-sensitive(실시간)와 latency-tolerant(비동기)를 명시적으로 분리해 GPU 자원을 고가치 사용자 우선 배분.</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- REFERENCES -->
+<section id="refs" class="px-6 py-16 max-w-6xl mx-auto" style="border-top:1px solid var(--border)">
+  <div class="section-number mb-2">논문 레퍼런스</div>
+  <h2 class="text-3xl font-bold mb-10">참고 문헌</h2>
+
+  <div class="grid md:grid-cols-2 gap-3">
+    <!-- Ref cards -->
+    <a href="https://arxiv.org/abs/2210.02406" target="_blank" class="card p-4 hover:border-indigo-500 transition-colors block">
+      <div class="flex items-start gap-3">
+        <span class="tag mt-0.5" style="background:rgba(99,102,241,0.15);color:#a5b4fc;flex-shrink:0">2022</span>
+        <div>
+          <div class="text-xs font-bold text-slate-200 mb-0.5">Decomposed Prompting</div>
+          <div class="text-xs text-slate-500">복잡한 task를 sub-task로 분해해 각각 다른 모델/함수로 처리. Step 1~3 통합/분리 의사결정의 이론적 근거.</div>
+        </div>
+      </div>
+    </a>
+    <a href="https://arxiv.org/abs/2203.06566" target="_blank" class="card p-4 hover:border-indigo-500 transition-colors block">
+      <div class="flex items-start gap-3">
+        <span class="tag mt-0.5" style="background:rgba(99,102,241,0.15);color:#a5b4fc;flex-shrink:0">2022</span>
+        <div>
+          <div class="text-xs font-bold text-slate-200 mb-0.5">PromptChainer</div>
+          <div class="text-xs text-slate-500">prompt chaining의 투명성·제어성 이점. intermediate output 변환과 step별 debugging scaffolding 필요성 지적.</div>
+        </div>
+      </div>
+    </a>
+    <a href="https://arxiv.org/abs/2310.16535" target="_blank" class="card p-4 hover:border-indigo-500 transition-colors block">
+      <div class="flex items-start gap-3">
+        <span class="tag mt-0.5" style="background:rgba(99,102,241,0.15);color:#a5b4fc;flex-shrink:0">2023</span>
+        <div>
+          <div class="text-xs font-bold text-slate-200 mb-0.5">R3 Prompting</div>
+          <div class="text-xs text-slate-500">noisy context에서의 robust 처리. key sentence extraction → variable declaration → answer prediction 3단계 구조.</div>
+        </div>
+      </div>
+    </a>
+    <a href="https://arxiv.org/abs/2305.18290" target="_blank" class="card p-4 hover:border-green-500 transition-colors block">
+      <div class="flex items-start gap-3">
+        <span class="tag mt-0.5" style="background:rgba(16,185,129,0.15);color:#34d399;flex-shrink:0">2023</span>
+        <div>
+          <div class="text-xs font-bold text-slate-200 mb-0.5">DPO (NeurIPS 2023)</div>
+          <div class="text-xs text-slate-500">Direct Preference Optimization. RLHF보다 단순하고 안정적. Step 2 충돌 해결 학습의 핵심 방법론.</div>
+        </div>
+      </div>
+    </a>
+    <a href="https://arxiv.org/abs/2304.08085" target="_blank" class="card p-4 hover:border-indigo-500 transition-colors block">
+      <div class="flex items-start gap-3">
+        <span class="tag mt-0.5" style="background:rgba(99,102,241,0.15);color:#a5b4fc;flex-shrink:0">2023</span>
+        <div>
+          <div class="text-xs font-bold text-slate-200 mb-0.5">InstructUIE</div>
+          <div class="text-xs text-slate-500">Unified Information Extraction. 다양한 IE task를 instruction 기반 text-to-text로 통합. Step 3 구조화 추출 설계 참고.</div>
+        </div>
+      </div>
+    </a>
+    <a href="https://arxiv.org/abs/2403.04260" target="_blank" class="card p-4 hover:border-red-500 transition-colors block">
+      <div class="flex items-start gap-3">
+        <span class="tag mt-0.5" style="background:rgba(239,68,68,0.15);color:#f87171;flex-shrink:0">2024</span>
+        <div>
+          <div class="text-xs font-bold text-slate-200 mb-0.5">SLIM</div>
+          <div class="text-xs text-slate-500">Sequential recommendation을 위한 step-by-step KD. teacher CoT rationale → student distill. Step 4 KD 방법의 직접 참고.</div>
+        </div>
+      </div>
+    </a>
+    <a href="https://arxiv.org/abs/2405.10587" target="_blank" class="card p-4 hover:border-green-500 transition-colors block">
+      <div class="flex items-start gap-3">
+        <span class="tag mt-0.5" style="background:rgba(16,185,129,0.15);color:#34d399;flex-shrink:0">2024</span>
+        <div>
+          <div class="text-xs font-bold text-slate-200 mb-0.5">RDRec</div>
+          <div class="text-xs text-slate-500">Rationale-Guided Distillation for Recommendation. LLM rationale을 compact recommender에 distill. Step 1 KD 설계 근거.</div>
+        </div>
+      </div>
+    </a>
+    <a href="https://arxiv.org/abs/2406.02886" target="_blank" class="card p-4 hover:border-indigo-500 transition-colors block">
+      <div class="flex items-start gap-3">
+        <span class="tag mt-0.5" style="background:rgba(99,102,241,0.15);color:#a5b4fc;flex-shrink:0">2024</span>
+        <div>
+          <div class="text-xs font-bold text-slate-200 mb-0.5">PLaD</div>
+          <div class="text-xs text-slate-500">Preference Learning as Distillation. capacity gap이 큰 teacher-student에서 pseudo-preference pair로 학습. Step 2 보조 방법론.</div>
+        </div>
+      </div>
+    </a>
+    <a href="https://arxiv.org/abs/2502.14541" target="_blank" class="card p-4 hover:border-indigo-500 transition-colors block">
+      <div class="flex items-start gap-3">
+        <span class="tag mt-0.5" style="background:rgba(99,102,241,0.15);color:#a5b4fc;flex-shrink:0">2025</span>
+        <div>
+          <div class="text-xs font-bold text-slate-200 mb-0.5">PURE</div>
+          <div class="text-xs text-slate-500">LLM-based User Profile Management. Review Extractor + Profile Updater 구조. token limitation 관리. Step 1, 3 핵심 참고.</div>
+        </div>
+      </div>
+    </a>
+    <a href="https://arxiv.org/abs/2505.09388" target="_blank" class="card p-4 hover:border-green-500 transition-colors block">
+      <div class="flex items-start gap-3">
+        <span class="tag mt-0.5" style="background:rgba(16,185,129,0.15);color:#34d399;flex-shrink:0">2025</span>
+        <div>
+          <div class="text-xs font-bold text-slate-200 mb-0.5">Qwen3 Technical Report</div>
+          <div class="text-xs text-slate-500">Qwen3 계열 strong-to-weak distillation 내부 설계. 235B→10B 압축 전략과 철학적 일치. 한국어 포함 다국어 지원.</div>
+        </div>
+      </div>
+    </a>
+    <a href="https://arxiv.org/html/2505.13820v1" target="_blank" class="card p-4 hover:border-indigo-500 transition-colors block">
+      <div class="flex items-start gap-3">
+        <span class="tag mt-0.5" style="background:rgba(99,102,241,0.15);color:#a5b4fc;flex-shrink:0">2025</span>
+        <div>
+          <div class="text-xs font-bold text-slate-200 mb-0.5">Structured Agent Distillation</div>
+          <div class="text-xs text-slate-500">agent trajectory를 REASON/ACT span으로 분리 학습. reasoning fidelity + action consistency 보존. Step 4 agent KD의 직접 참고.</div>
+        </div>
+      </div>
+    </a>
+    <a href="https://arxiv.org/abs/2411.13789" target="_blank" class="card p-4 hover:border-yellow-500 transition-colors block">
+      <div class="flex items-start gap-3">
+        <span class="tag mt-0.5" style="background:rgba(245,158,11,0.15);color:#fbbf24;flex-shrink:0">2025</span>
+        <div>
+          <div class="text-xs font-bold text-slate-200 mb-0.5">LEADRE (VLDB '25)</div>
+          <div class="text-xs text-slate-500">Tencent 광고 추천 LLM 시스템. latency-sensitive/tolerant 분리 배포. DPO 도메인 align. GMV +1.57%. 수십억 사용자 서비스.</div>
+        </div>
+      </div>
+    </a>
+    <a href="https://arxiv.org/abs/2603.07107" target="_blank" class="card p-4 hover:border-indigo-500 transition-colors block">
+      <div class="flex items-start gap-3">
+        <span class="tag mt-0.5" style="background:rgba(99,102,241,0.15);color:#a5b4fc;flex-shrink:0">2025</span>
+        <div>
+          <div class="text-xs font-bold text-slate-200 mb-0.5">PSAD</div>
+          <div class="text-xs text-slate-500">Semi-autoregressive teacher의 ranking knowledge를 lightweight scoring network에 online distillation. User Profile Network로 user intent 주입.</div>
+        </div>
+      </div>
+    </a>
+    <a href="https://arxiv.org/abs/2603.16236" target="_blank" class="card p-4 hover:border-green-500 transition-colors block">
+      <div class="flex items-start gap-3">
+        <span class="tag mt-0.5" style="background:rgba(16,185,129,0.15);color:#34d399;flex-shrink:0">2025</span>
+        <div>
+          <div class="text-xs font-bold text-slate-200 mb-0.5">ReFORM</div>
+          <div class="text-xs text-slate-500">맛집 추천에서 factor-specific user·item profile 생성. multi-factor attention으로 개인별 중요 요인 강조. 장소 추천 직접 적용 가능.</div>
+        </div>
+      </div>
+    </a>
+    <a href="https://arxiv.org/html/2604.21536v1" target="_blank" class="card p-4 hover:border-indigo-500 transition-colors block">
+      <div class="flex items-start gap-3">
+        <span class="tag mt-0.5" style="background:rgba(99,102,241,0.15);color:#a5b4fc;flex-shrink:0">2025</span>
+        <div>
+          <div class="text-xs font-bold text-slate-200 mb-0.5">LLM Profile → Sequential Recommender KD</div>
+          <div class="text-xs text-slate-500">LLM이 생성한 textual user profile을 sequential recommender representation에 auxiliary loss로 주입. serving 시 LLM inference 불필요.</div>
+        </div>
+      </div>
+    </a>
+    <a href="https://arxiv.org/abs/2601.18009" target="_blank" class="card p-4 hover:border-red-500 transition-colors block">
+      <div class="flex items-start gap-3">
+        <span class="tag mt-0.5" style="background:rgba(239,68,68,0.15);color:#f87171;flex-shrink:0">2025</span>
+        <div>
+          <div class="text-xs font-bold text-slate-200 mb-0.5">LLM-based Profile Denoising</div>
+          <div class="text-xs text-slate-500">implicit feedback의 noise를 LLM으로 post-training 제거. CF model 수정 없이 user profile에서 noisy item 제거. 추천 품질 향상.</div>
+        </div>
+      </div>
+    </a>
+    <a href="https://arxiv.org/abs/2507.12704" target="_blank" class="card p-4 hover:border-indigo-500 transition-colors block">
+      <div class="flex items-start gap-3">
+        <span class="tag mt-0.5" style="background:rgba(99,102,241,0.15);color:#a5b4fc;flex-shrink:0">2025</span>
+        <div>
+          <div class="text-xs font-bold text-slate-200 mb-0.5">PinFM (Pinterest Foundation Model)</div>
+          <div class="text-xs text-slate-500">20B+ user activity sequence foundation model. DCAT로 throughput 600% 개선. millions of items/sec 스코어링 가능.</div>
+        </div>
+      </div>
+    </a>
+  </div>
+</section>
+
+<!-- NotebookLM verification note -->
+<section class="px-6 py-10 max-w-6xl mx-auto" style="border-top:1px solid var(--border)">
+  <div class="card p-6" style="border-color:rgba(99,102,241,0.4)">
+    <div class="flex items-start gap-4">
+      <div class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0" style="background:rgba(99,102,241,0.15)">
+        <svg class="w-5 h-5 text-indigo-400" fill="none" viewBox="0 0 24 24" stroke="#6366f1" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z"/></svg>
+      </div>
+      <div>
+        <div class="text-sm font-bold text-slate-200 mb-1">NotebookLM 검증 예정</div>
+        <p class="text-xs text-slate-500 mb-3">
+          이 문서의 논문 요약은 NotebookLM MCP를 통해 원본 논문 대조 검증할 예정입니다.
+          MCP 설치 후 주요 논문(PURE, DPO, SLIM, Pinterest)을 NotebookLM notebook에 추가하고 각 섹션 내용을 검증합니다.
+        </p>
+        <div class="rounded p-3 font-mono text-xs" style="background:#0a0d1a;border:1px solid #1e2235;color:#a5b4fc">
+          # NotebookLM MCP 설치<br>
+          claude mcp add notebooklm -- npx notebooklm-mcp@latest<br>
+          # 이후 Google 로그인 (npm run setup-auth)
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Footer -->
+<footer class="px-6 py-10 text-center text-xs text-slate-600" style="border-top:1px solid var(--border)">
+  <p>LLM 기반 장소 추천 시스템 · Knowledge Distillation 전략 문서</p>
+  <p class="mt-1">논문 링크는 각 섹션의 arxiv 버튼 또는 레퍼런스 섹션에서 확인 가능합니다.</p>
+</footer>
+
+</body>
+</html>
