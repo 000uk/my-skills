@@ -37,32 +37,61 @@ def _get_ddgs():
 
 
 def search_text(query, region, safesearch, timelimit, max_results):
-    return list(_get_ddgs().text(
-        keywords=query,
-        region=region,
-        safesearch=safesearch,
-        timelimit=timelimit,
-        max_results=max_results,
-    ))
+    ddgs = _get_ddgs()
+    try:
+        return list(ddgs.text(
+            query,
+            region=region,
+            safesearch=safesearch,
+            timelimit=timelimit,
+            max_results=max_results,
+        ))
+    except TypeError:
+        return list(ddgs.text(
+            keywords=query,
+            region=region,
+            safesearch=safesearch,
+            timelimit=timelimit,
+            max_results=max_results,
+        ))
 
 
 def search_news(query, region, safesearch, timelimit, max_results):
-    return list(_get_ddgs().news(
-        keywords=query,
-        region=region,
-        safesearch=safesearch,
-        timelimit=timelimit,
-        max_results=max_results,
-    ))
+    ddgs = _get_ddgs()
+    try:
+        return list(ddgs.news(
+            query,
+            region=region,
+            safesearch=safesearch,
+            timelimit=timelimit,
+            max_results=max_results,
+        ))
+    except TypeError:
+        return list(ddgs.news(
+            keywords=query,
+            region=region,
+            safesearch=safesearch,
+            timelimit=timelimit,
+            max_results=max_results,
+        ))
 
 
 def search_images(query, region, safesearch, max_results):
-    return list(_get_ddgs().images(
-        keywords=query,
-        region=region,
-        safesearch=safesearch,
-        max_results=max_results,
-    ))
+    ddgs = _get_ddgs()
+    try:
+        return list(ddgs.images(
+            query,
+            region=region,
+            safesearch=safesearch,
+            max_results=max_results,
+        ))
+    except TypeError:
+        return list(ddgs.images(
+            keywords=query,
+            region=region,
+            safesearch=safesearch,
+            max_results=max_results,
+        ))
 
 
 def main():
