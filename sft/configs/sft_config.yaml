@@ -1,0 +1,71 @@
+# ──────────────────────────────────────────────
+# sft_config.yaml
+# Phase 4 baseline SFT configuration
+# ──────────────────────────────────────────────
+
+# ── Model ──────────────────────────────────────
+# Replace with the actual model you want to fine-tune.
+# Must be a causal LM available on HuggingFace Hub or local path.
+model_name_or_path: "Qwen/Qwen2.5-3B-Instruct"   # example — swap freely
+
+# ── Data ───────────────────────────────────────
+data:
+  train: artifacts/sft_train.jsonl
+  valid: artifacts/sft_valid.jsonl
+  max_seq_length: 2048
+
+# ── Training ───────────────────────────────────
+training:
+  output_dir: outputs/sft_baseline
+  run_name: sft_baseline_implicit
+
+  num_train_epochs: 3
+  per_device_train_batch_size: 4
+  per_device_eval_batch_size: 4
+  gradient_accumulation_steps: 4    # effective batch = 4 * 4 = 16
+
+  learning_rate: 2.0e-4
+  lr_scheduler_type: cosine
+  warmup_ratio: 0.05
+
+  bf16: true      # set false + fp16: true if bfloat16 not supported
+  fp16: false
+
+  evaluation_strategy: epoch
+  save_strategy: epoch
+  save_total_limit: 2
+  logging_steps: 10
+
+  report_to: none   # "wandb" | "tensorboard" | "none"
+  dataloader_num_workers: 0
+
+# ── LoRA ───────────────────────────────────────
+lora:
+  enabled: true
+  r: 16
+  lora_alpha: 32
+  # Adjust target_modules to match your base model's attention layer names.
+  # Common values: ["q_proj","v_proj"] | ["query_key_value"] | ["c_attn"]
+  target_modules:
+    - q_proj
+    - v_proj
+  lora_dropout: 0.05
+  bias: none
+
+# ── Quantization (QLoRA) ───────────────────────
+quantization:
+  load_in_4bit: false   # set true to enable QLoRA (requires bitsandbytes)
+
+# ── SFT misc ───────────────────────────────────
+# response_template must match the assistant role token in your model's
+# chat template.  Check with tokenizer.apply_chat_template([...]).
+response_template: "<|im_start|>assistant\n"  # Qwen2 / Qwen2.5 chat format
+# Other common values:
+#   Llama-3   : "<|start_header_id|>assistant<|end_header_id|>\n\n"
+#   Mistral   : "[/INST]"
+#   Gemma-2   : "<start_of_turn>model\n"
+#   Phi-3     : "<|assistant|>\n"
+
+# Sequence packing: speeds up training but can mix samples.
+# Keep false for small datasets to avoid cross-sample attention leakage.
+packing: false

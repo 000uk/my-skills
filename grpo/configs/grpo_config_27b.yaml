@@ -1,0 +1,84 @@
+# ──────────────────────────────────────────────
+# grpo_config_27b.yaml
+# Qwen2.5-27B-Instruct GRPO (on-policy)
+# Target: A100 80GB × 2
+# 전제: SFT 완료된 체크포인트
+# ──────────────────────────────────────────────
+
+model_name_or_path: "outputs/sft_27b"   # SFT 또는 DPO 완료 체크포인트
+
+# ── Data ───────────────────────────────────────
+data:
+  train: artifacts/grpo_train.jsonl     # prompt만 있으면 됨 (response는 on-policy 생성)
+  valid: artifacts/grpo_valid.jsonl
+  max_prompt_length: 1024
+  max_completion_length: 512
+
+# ── GRPO ───────────────────────────────────────
+grpo:
+  num_generations: 8        # G: 입력 하나당 생성 개수. 많을수록 안정적, 느림
+  beta: 0.01                # KL penalty. GRPO는 작게 (0.001~0.1)
+  temperature: 0.7          # 생성 다양성
+  top_p: 0.9
+
+# ── Reward ─────────────────────────────────────
+reward:
+  # 모든 reward는 completion을 직접 평가
+  # annotation score 자체는 group-relative advantage에서 상쇄됨 →
+  # annotation은 completion 검사용 reference/evidence로만 사용
+  rule_based:
+    enabled: true
+    format_weight: 0.4            # JSON 파싱 + required key 포함
+    length_weight: 0.2            # 적정 길이
+    consistency_weight: 0.2       # hard assertion / placeholder 페널티
+    signal_coverage_weight: 0.2   # prompt key signal이 completion에 반영됐는지
+    min_length: 50
+    max_length: 800
+
+  # 어떤 phase의 key_signals를 볼지 config에서 결정
+  # phase2로 바꾸려면 아래만 수정하면 됨
+  signal_coverage:
+    source_path: "annotation.phase1b.key_signals"
+    # source_path: "annotation.phase2.key_signals"
+    # source_path: "annotation.phase3.selected_signals" 
+
+# ── Training ───────────────────────────────────
+training:
+  output_dir: outputs/grpo_27b
+  run_name: grpo_27b
+
+  num_train_epochs: 1
+  per_device_train_batch_size: 1    # GRPO는 generation 포함이라 더 작게
+  gradient_accumulation_steps: 16
+
+  learning_rate: 1.0e-5             # on-policy는 더 낮게
+  lr_scheduler_type: cosine
+  warmup_ratio: 0.03
+
+  bf16: true
+  fp16: false
+  gradient_checkpointing: true
+
+  save_strategy: steps
+  save_steps: 100
+  save_total_limit: 3
+
+  dataloader_num_workers: 2
+  logging_steps: 10
+  report_to: none
+
+# ── LoRA ───────────────────────────────────────
+lora:
+  enabled: true
+  r: 32
+  lora_alpha: 64
+  target_modules:
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
+  lora_dropout: 0.05
+  bias: none

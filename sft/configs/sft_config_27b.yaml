@@ -1,0 +1,76 @@
+# ──────────────────────────────────────────────
+# sft_config_27b.yaml
+# Qwen2.5-27B-Instruct + LoRA bf16
+# Target: A100 80GB × 2, ~100만 건
+# ──────────────────────────────────────────────
+
+model_name_or_path: "Qwen/Qwen2.5-27B-Instruct"
+
+# ── Data ───────────────────────────────────────
+data:
+  train: artifacts/sft_train.jsonl
+  valid: artifacts/sft_valid.jsonl
+  max_seq_length: 2048
+
+# ── Training ───────────────────────────────────
+training:
+  output_dir: outputs/sft_27b
+  run_name: sft_27b_lora
+
+  num_train_epochs: 3
+
+  # 27B bf16: 1장당 배치 1이 안전
+  per_device_train_batch_size: 1
+  per_device_eval_batch_size: 1
+  gradient_accumulation_steps: 16   # effective batch = 1 * 2gpu * 16 = 32
+
+  learning_rate: 1.0e-4             # 27B는 lr 낮게
+  lr_scheduler_type: cosine
+  warmup_ratio: 0.03
+
+  bf16: true
+  fp16: false
+
+  # 100만 건은 epoch 단위 저장이 너무 늦음 → steps 기준
+  evaluation_strategy: steps
+  eval_steps: 500
+  save_strategy: steps
+  save_steps: 500
+  save_total_limit: 3               # 최근 3개 체크포인트만 유지
+  load_best_model_at_end: true
+  metric_for_best_model: eval_loss
+  greater_is_better: false
+
+  # 100만 건 데이터 로딩 병목 방지
+  dataloader_num_workers: 4
+  dataloader_pin_memory: true
+
+  # VRAM 절약 (27B 필수)
+  gradient_checkpointing: true
+
+  logging_steps: 50
+  report_to: none   # "wandb" 권장, 일단 none
+
+# ── LoRA ───────────────────────────────────────
+lora:
+  enabled: true
+  r: 64                             # 27B는 r 크게
+  lora_alpha: 128
+  target_modules:                   # Qwen2.5 전체 projection
+    - q_proj
+    - k_proj
+    - v_proj
+    - o_proj
+    - gate_proj
+    - up_proj
+    - down_proj
+  lora_dropout: 0.05
+  bias: none
+
+# ── Quantization ───────────────────────────────
+quantization:
+  load_in_4bit: false               # A100 80GB×2 → LoRA bf16으로 충분
+
+# ── SFT misc ───────────────────────────────────
+response_template: "<|im_start|>assistant\n"   # Qwen2.5 chat format
+packing: false
